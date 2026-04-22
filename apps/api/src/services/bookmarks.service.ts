@@ -1,8 +1,9 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "../db";
+import { getPostCountsMap } from "./post-aggregations";
 import { generateId } from "./utils";
 
-const { bookmarks, posts, users, likes } = schema;
+const { bookmarks, posts, users } = schema;
 
 /**
  * Toggle bookmark for a post (create if not exists, delete if exists)
@@ -51,7 +52,10 @@ export async function getBookmarkStatus(postId: string, userId: string) {
 }
 
 /**
- * Get all bookmarked posts for a user with pagination
+ * Get all bookmarked posts for a user with pagination.
+ *
+ * Refactored to avoid the original N+1: one bookmark+post+author join plus a
+ * single batched counts query, regardless of page size.
  */
 export async function getBookmarkedPosts(
 	userId: string,
@@ -59,7 +63,7 @@ export async function getBookmarkedPosts(
 	limit = 20,
 	offset = 0,
 ) {
-	// Get bookmarked post IDs
+	// Page of bookmarked post IDs, newest first.
 	const bookmarkedPosts = await db
 		.select({
 			postId: bookmarks.postId,
@@ -75,62 +79,37 @@ export async function getBookmarkedPosts(
 		return [];
 	}
 
-	// Get full post details
-	const postsWithDetails = await Promise.all(
-		bookmarkedPosts.map(async (bookmark) => {
-			const post = await db
-				.select({
-					id: posts.id,
-					content: posts.content,
-					createdAt: posts.createdAt,
-					updatedAt: posts.updatedAt,
-					author: {
-						id: users.id,
-						username: users.username,
-						displayName: users.displayName,
-						avatarUrl: users.avatarUrl,
-					},
-				})
-				.from(posts)
-				.leftJoin(users, eq(posts.authorId, users.id))
-				.where(eq(posts.id, bookmark.postId))
-				.get();
+	const postIds = bookmarkedPosts.map((b) => b.postId);
 
+	// Fetch all post+author rows in one join.
+	const postRows = await db
+		.select({
+			id: posts.id,
+			content: posts.content,
+			createdAt: posts.createdAt,
+			updatedAt: posts.updatedAt,
+			author: {
+				id: users.id,
+				username: users.username,
+				displayName: users.displayName,
+				avatarUrl: users.avatarUrl,
+			},
+		})
+		.from(posts)
+		.leftJoin(users, eq(posts.authorId, users.id))
+		.where(inArray(posts.id, postIds));
+
+	// Keyed lookup so we can rebuild bookmark-order.
+	const byId = new Map(postRows.map((r) => [r.id, r]));
+	const counts = await getPostCountsMap(postIds, requesterId);
+
+	// Preserve the bookmark ordering (newest bookmark first).
+	return bookmarkedPosts
+		.map((b) => {
+			const post = byId.get(b.postId);
 			if (!post) return null;
-
-			// Get like count
-			const likeCountResult = await db
-				.select({ count: sql<number>`count(*)` })
-				.from(likes)
-				.where(eq(likes.postId, post.id))
-				.get();
-
-			// Get comment count
-			const commentCountResult = await db
-				.select({ count: sql<number>`count(*)` })
-				.from(schema.comments)
-				.where(eq(schema.comments.postId, post.id))
-				.get();
-
-			// Check if requester liked this post
-			let isLiked = false;
-			if (requesterId) {
-				const likeStatus = await db
-					.select()
-					.from(likes)
-					.where(and(eq(likes.postId, post.id), eq(likes.userId, requesterId)))
-					.get();
-				isLiked = !!likeStatus;
-			}
-
-			return {
-				...post,
-				likeCount: likeCountResult?.count || 0,
-				commentCount: commentCountResult?.count || 0,
-				isLiked,
-			};
-		}),
-	);
-
-	return postsWithDetails.filter((p) => p !== null);
+			const c = counts.get(post.id) ?? { likeCount: 0, commentCount: 0, isLiked: false };
+			return { ...post, ...c };
+		})
+		.filter((p): p is NonNullable<typeof p> => p !== null);
 }

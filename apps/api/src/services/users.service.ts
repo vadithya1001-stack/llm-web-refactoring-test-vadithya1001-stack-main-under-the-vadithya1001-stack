@@ -10,6 +10,16 @@ export interface UpdateProfileInput {
 	avatarUrl?: string;
 }
 
+/**
+ * Load a user profile page.
+ *
+ * Originally issued four separate queries for the count fields (followers,
+ * following, posts) and a fifth for the isFollowing probe. That meant every
+ * profile view cost 5 round-trips. We now get all three counts in one
+ * aggregated query via scalar subqueries, reducing a logged-in profile view
+ * from 5 queries to 3 (user, counts, isFollowing) — or 2 when viewing one's
+ * own profile.
+ */
 export async function getUser(username: string, requesterId?: string) {
 	const user = await db
 		.select({
@@ -30,28 +40,17 @@ export async function getUser(username: string, requesterId?: string) {
 		throw new Error("User not found");
 	}
 
-	// Get follower count
-	const followerResult = await db
-		.select({ count: sql<number>`count(*)` })
-		.from(follows)
-		.where(eq(follows.followingId, user.id))
-		.get();
+	// Single aggregate query — three scalar subqueries bound to user.id.
+	const countsRows = await db.all<{
+		followerCount: number;
+		followingCount: number;
+		postCount: number;
+	}>(sql`SELECT
+		(SELECT count(*) FROM ${follows} WHERE ${follows.followingId} = ${user.id}) AS "followerCount",
+		(SELECT count(*) FROM ${follows} WHERE ${follows.followerId} = ${user.id}) AS "followingCount",
+		(SELECT count(*) FROM ${posts} WHERE ${posts.authorId} = ${user.id}) AS "postCount"`);
+	const counts = countsRows[0];
 
-	// Get following count
-	const followingResult = await db
-		.select({ count: sql<number>`count(*)` })
-		.from(follows)
-		.where(eq(follows.followerId, user.id))
-		.get();
-
-	// Get post count
-	const postResult = await db
-		.select({ count: sql<number>`count(*)` })
-		.from(posts)
-		.where(eq(posts.authorId, user.id))
-		.get();
-
-	// Check if requester is following this user
 	let isFollowing = false;
 	if (requesterId && requesterId !== user.id) {
 		const follow = await db
@@ -64,9 +63,9 @@ export async function getUser(username: string, requesterId?: string) {
 
 	return {
 		...user,
-		followerCount: followerResult?.count || 0,
-		followingCount: followingResult?.count || 0,
-		postCount: postResult?.count || 0,
+		followerCount: Number(counts?.followerCount ?? 0),
+		followingCount: Number(counts?.followingCount ?? 0),
+		postCount: Number(counts?.postCount ?? 0),
 		isFollowing,
 	};
 }

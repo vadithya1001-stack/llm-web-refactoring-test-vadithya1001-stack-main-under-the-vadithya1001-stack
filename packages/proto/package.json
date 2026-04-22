@@ -10,7 +10,7 @@
 		"./protos/*": "./protos/*"
 	},
 	"scripts": {
-		"proto:generate": "pnpm exec protoc --plugin=./node_modules/.bin/protoc-gen-ts --ts_out ./generated --proto_path ./protos ./protos/*.proto",
+		"proto:generate": "node ./scripts/proto-generate.mjs",
 		"typecheck": "tsc --noEmit",
 		"build": "pnpm run proto:generate"
 	},

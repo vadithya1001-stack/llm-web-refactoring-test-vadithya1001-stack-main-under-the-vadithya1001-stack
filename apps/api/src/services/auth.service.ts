@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "../db";
 import { type AuthContext, createSessionToken } from "../middleware/auth";
-import { generateId, hashPassword, verifyPassword } from "./utils";
+import { generateId, hashPassword, isLegacyHash, verifyPassword } from "./utils";
 
 const { users } = schema;
 
@@ -77,6 +77,20 @@ export async function loginUser(input: LoginInput) {
 	const valid = await verifyPassword(input.password, user.passwordHash);
 	if (!valid) {
 		throw new Error("Invalid email or password");
+	}
+
+	// Transparently upgrade legacy SHA-256 hashes to scrypt on successful login.
+	// Best-effort: never fail the login if the upgrade write fails.
+	if (isLegacyHash(user.passwordHash)) {
+		try {
+			const upgraded = await hashPassword(input.password);
+			await db
+				.update(users)
+				.set({ passwordHash: upgraded, updatedAt: new Date() })
+				.where(eq(users.id, user.id));
+		} catch (err) {
+			console.warn("[auth] password hash upgrade failed", { userId: user.id, err });
+		}
 	}
 
 	// Create session token

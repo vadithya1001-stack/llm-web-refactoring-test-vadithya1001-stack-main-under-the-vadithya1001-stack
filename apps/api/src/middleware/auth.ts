@@ -1,7 +1,33 @@
+import { randomBytes } from "crypto";
 import type { GrpcSessionPayload } from "@chirp/shared-types";
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.GRPC_JWT_SECRET || "chirp-grpc-jwt-secret-key-at-least-32-chars";
+/**
+ * JWT secret resolution.
+ *
+ * The previous code used a hardcoded fallback string — anyone with the source
+ * could forge session tokens. We now require an explicit secret in production;
+ * in dev/test we fall back to an ephemeral per-process secret so sessions are
+ * invalidated on restart (safer default than a well-known constant).
+ */
+function resolveJwtSecret(): string {
+	const fromEnv = process.env.GRPC_JWT_SECRET;
+	if (fromEnv && fromEnv.length >= 32) return fromEnv;
+
+	if (process.env.NODE_ENV === "production") {
+		throw new Error(
+			"GRPC_JWT_SECRET environment variable must be set (min 32 chars) in production",
+		);
+	}
+
+	const ephemeral = randomBytes(32).toString("hex");
+	console.warn(
+		"[auth] GRPC_JWT_SECRET not set — using an ephemeral dev secret; sessions won't survive restart.",
+	);
+	return ephemeral;
+}
+
+const JWT_SECRET = resolveJwtSecret();
 
 export interface AuthContext {
 	userId: string;

@@ -24,22 +24,38 @@ import { notificationsHandler } from "./handlers/notifications.handler";
 import { postsHandler } from "./handlers/posts.handler";
 import { searchHandler } from "./handlers/search.handler";
 import { usersHandler } from "./handlers/users.handler";
+import { withObservability } from "./with-observability";
 
 export function startGrpcServer(port: number): Promise<Server> {
 	const server = new Server();
 
-	// Register all service handlers
-	server.addService(...adaptService(AuthService, authHandler));
-	server.addService(...adaptService(PostsService, postsHandler));
-	server.addService(...adaptService(CommentsService, commentsHandler));
-	server.addService(...adaptService(LikesService, likesHandler));
-	server.addService(...adaptService(FollowsService, followsHandler));
-	server.addService(...adaptService(FeedService, feedHandler));
-	server.addService(...adaptService(SearchService, searchHandler));
-	server.addService(...adaptService(UsersService, usersHandler));
-	server.addService(...adaptService(AdminService, adminHandler));
-	server.addService(...adaptService(NotificationsService, notificationsHandler));
-	server.addService(...adaptService(BookmarksService, bookmarksHandler));
+	// Every handler is wrapped so that: a trace ID is generated per call,
+	// propagated through the service layer via AsyncLocalStorage, and written
+	// back on response headers/trailers so clients can correlate logs.
+	server.addService(...adaptService(AuthService, withObservability("AuthService", authHandler)));
+	server.addService(...adaptService(PostsService, withObservability("PostsService", postsHandler)));
+	server.addService(
+		...adaptService(CommentsService, withObservability("CommentsService", commentsHandler)),
+	);
+	server.addService(...adaptService(LikesService, withObservability("LikesService", likesHandler)));
+	server.addService(
+		...adaptService(FollowsService, withObservability("FollowsService", followsHandler)),
+	);
+	server.addService(...adaptService(FeedService, withObservability("FeedService", feedHandler)));
+	server.addService(
+		...adaptService(SearchService, withObservability("SearchService", searchHandler)),
+	);
+	server.addService(...adaptService(UsersService, withObservability("UsersService", usersHandler)));
+	server.addService(...adaptService(AdminService, withObservability("AdminService", adminHandler)));
+	server.addService(
+		...adaptService(
+			NotificationsService,
+			withObservability("NotificationsService", notificationsHandler),
+		),
+	);
+	server.addService(
+		...adaptService(BookmarksService, withObservability("BookmarksService", bookmarksHandler)),
+	);
 
 	return new Promise((resolve, reject) => {
 		server.bindAsync(`0.0.0.0:${port}`, ServerCredentials.createInsecure(), (error, boundPort) => {

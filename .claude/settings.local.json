@@ -1,9 +1,12 @@
 {
-  "permissions": {
-    "allow": [
-      "Bash(node ./scripts/proto-generate.mjs)",
-      "Bash(echo \"exit=$?\")",
-      "Bash(pnpm run *)"
-    ]
-  }
+	"permissions": {
+		"allow": [
+			"Bash(node ./scripts/proto-generate.mjs)",
+			"Bash(echo \"exit=$?\")",
+			"Bash(pnpm run *)",
+			"Bash(pnpm --filter @chirp/api test)",
+			"Bash(git add *)",
+			"Bash(git commit -m 'feat\\(api\\): unified error taxonomy + trace-id propagation + structured logging \\(Issue 3\\) *)"
+		]
+	}
 }

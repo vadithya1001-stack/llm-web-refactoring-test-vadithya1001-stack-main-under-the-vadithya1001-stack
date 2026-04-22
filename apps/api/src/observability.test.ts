@@ -81,7 +81,9 @@ describe("withObservability wrapper", () => {
 			});
 			const result = await handler.doThing();
 			expect(result).toEqual({ ok: true });
-			const startLine = logs.map((l) => JSON.parse(l)).find((l) => l.message === "grpc.request.start");
+			const startLine = logs
+				.map((l) => JSON.parse(l))
+				.find((l) => l.message === "grpc.request.start");
 			const endLine = logs.map((l) => JSON.parse(l)).find((l) => l.message === "grpc.request.end");
 			expect(startLine).toMatchObject({ service: "TestService", method: "doThing" });
 			expect(endLine).toMatchObject({ service: "TestService", method: "doThing" });

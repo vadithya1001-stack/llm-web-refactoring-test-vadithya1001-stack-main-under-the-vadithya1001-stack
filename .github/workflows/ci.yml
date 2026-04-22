@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Turbo's affected-package filter needs full history.
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # proto-generated TS is a prerequisite for typecheck/build/lint everywhere.
+      - name: Generate protobuf bindings
+        run: pnpm run proto:generate
+
+      # Cache Turbo's local task graph between runs so only changed packages
+      # actually rebuild. Per-task caching is handled by turbo; we just
+      # persist the directory it writes to.
+      - name: Cache turbo
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ github.job }}-
+            turbo-${{ runner.os }}-
+
+      # Fail fast: lint first (cheapest), then typecheck, then unit tests, then build.
+      # Each step below bails on the first failure.
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Pick turbo filter
+        id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "arg=--filter=...[origin/${{ github.base_ref }}]" >> "$GITHUB_OUTPUT"
+          else
+            echo "arg=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Type check (only changed packages + dependents)
+        run: pnpm exec turbo run typecheck ${{ steps.filter.outputs.arg }}
+
+      - name: Unit tests (only changed packages + dependents)
+        run: pnpm exec turbo run test:unit ${{ steps.filter.outputs.arg }}
+
+      - name: Build (only changed packages + dependents)
+        run: pnpm exec turbo run build ${{ steps.filter.outputs.arg }}

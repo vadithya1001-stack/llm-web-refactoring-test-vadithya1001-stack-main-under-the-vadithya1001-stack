@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createTestFollow, createTestLike, createTestPost, createTestUser } from "../../tests/helpers";
+import {
+	createTestFollow,
+	createTestLike,
+	createTestPost,
+	createTestUser,
+} from "../../tests/helpers";
 import { db, schema } from "../db";
 import { getBookmarkedPosts, toggleBookmark } from "./bookmarks.service";
 import { getExploreFeed, getHomeFeed } from "./feed.service";
@@ -13,10 +18,12 @@ const { bookmarks } = schema;
  * cannot silently return. They count statements by spying on the libsql
  * client's `execute`/`batch` methods exposed through the Drizzle proxy.
  */
+type DbClient = { execute: (...args: unknown[]) => unknown };
+
 function installQueryCounter() {
 	let count = 0;
 	// The test setup attaches `client` to the mocked db module.
-	const client = (db as unknown as { session: { client: { execute: Function } } }).session.client;
+	const client = (db as unknown as { session: { client: DbClient } }).session.client;
 	const originalExecute = client.execute.bind(client);
 	client.execute = (...args: unknown[]) => {
 		count++;

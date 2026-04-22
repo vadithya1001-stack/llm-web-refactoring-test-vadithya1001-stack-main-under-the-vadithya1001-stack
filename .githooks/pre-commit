@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Local pre-commit hook. Enable once with `pnpm run setup:hooks`.
+# Keeps the hook cheap so developers don't disable it out of frustration:
+#   - Biome on staged files only (lint + format).
+# Slower checks (typecheck, full test run) live in CI.
+
+set -e
+
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "pre-commit: pnpm not on PATH, skipping checks" >&2
+  exit 0
+fi
+
+# Biome 2 supports --staged which only checks files in the git index.
+pnpm exec biome check --staged --no-errors-on-unmatched

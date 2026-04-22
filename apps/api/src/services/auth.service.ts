@@ -71,9 +71,7 @@ export async function loginUser(input: LoginInput) {
 
 	// Check if user is banned
 	if (user.bannedAt) {
-		throw AppError.permissionDenied(
-			`Account banned: ${user.bannedReason || "No reason provided"}`,
-		);
+		throw AppError.permissionDenied(`Account banned: ${user.bannedReason || "No reason provided"}`);
 	}
 
 	// Verify password

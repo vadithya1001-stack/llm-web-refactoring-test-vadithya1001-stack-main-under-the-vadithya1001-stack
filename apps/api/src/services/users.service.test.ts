@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	createTestFollow,
-	createTestPost,
-	createTestUser,
-} from "../../tests/helpers";
+import { createTestFollow, createTestPost, createTestUser } from "../../tests/helpers";
 import { getUser, updateProfile } from "./users.service";
 
 describe("UsersService", () => {
@@ -27,7 +23,7 @@ describe("UsersService", () => {
 		});
 
 		it("isFollowing is false when requester is not following", async () => {
-			const alice = await createTestUser({ username: "alice2" });
+			const _alice = await createTestUser({ username: "alice2" });
 			const bob = await createTestUser();
 			const profile = await getUser("alice2", bob.id);
 			expect(profile.isFollowing).toBe(false);

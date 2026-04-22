@@ -1,5 +1,5 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "crypto";
-import { promisify } from "util";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 
 const scryptAsync = promisify(scrypt);
 
@@ -64,9 +64,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 	// Legacy path: SHA-256(password + "salt"), hex.
 	if (isLegacyHash(stored)) {
-		const legacy = createHash("sha256")
-			.update(`${password}salt`)
-			.digest();
+		const legacy = createHash("sha256").update(`${password}salt`).digest();
 		const expected = Buffer.from(stored, "hex");
 		if (legacy.length !== expected.length) return false;
 		return timingSafeEqual(legacy, expected);

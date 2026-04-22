@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db, schema } from "../db";
@@ -19,9 +19,7 @@ const { users } = schema;
  */
 
 const legacySha256 = (password: string) =>
-	createHash("sha256")
-		.update(`${password}salt`)
-		.digest("hex");
+	createHash("sha256").update(`${password}salt`).digest("hex");
 
 async function insertUserWithHash(hash: string) {
 	const id = generateId();

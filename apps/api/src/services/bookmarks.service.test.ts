@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTestPost, createTestUser } from "../../tests/helpers";
-import {
-	getBookmarkStatus,
-	getBookmarkedPosts,
-	toggleBookmark,
-} from "./bookmarks.service";
+import { getBookmarkedPosts, getBookmarkStatus, toggleBookmark } from "./bookmarks.service";
 
 describe("BookmarksService", () => {
 	describe("toggleBookmark", () => {
@@ -32,9 +28,7 @@ describe("BookmarksService", () => {
 
 		it("rejects bookmarking a post that does not exist", async () => {
 			const viewer = await createTestUser();
-			await expect(toggleBookmark("does-not-exist", viewer.id)).rejects.toThrow(
-				"Post not found",
-			);
+			await expect(toggleBookmark("does-not-exist", viewer.id)).rejects.toThrow("Post not found");
 		});
 	});
 

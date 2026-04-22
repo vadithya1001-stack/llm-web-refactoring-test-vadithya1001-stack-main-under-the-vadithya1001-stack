@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node ./scripts/proto-generate.mjs)",
+      "Bash(echo \"exit=$?\")",
+      "Bash(pnpm run *)"
+    ]
+  }
+}
